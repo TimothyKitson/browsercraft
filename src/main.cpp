@@ -1746,6 +1746,7 @@ int main(int argc, char** argv)
     bool hostOnStart = false;
     bool buildTest = false;
     bool mobTest = false;
+    std::string mobSheetDir;
     bool farmTest = false;
     bool shopTest = false;
     const char* joinAddress = nullptr;
@@ -1776,6 +1777,10 @@ int main(int argc, char** argv)
         else if (std::strcmp(argv[i], "--time") == 0 && i + 1 < argc)
         {
             timeOverride = static_cast<float>(std::atof(argv[++i]));
+        }
+        else if (std::strcmp(argv[i], "--mobsheet") == 0 && i + 1 < argc)
+        {
+            mobSheetDir = argv[++i];
         }
         else if (std::strcmp(argv[i], "--cinematic-export") == 0 && i + 1 < argc)
         {
@@ -1947,6 +1952,7 @@ int main(int argc, char** argv)
         if (hasSeed) app.setSeedOverride(seed);
         if (buildTest) app.setBuildTest();
         if (mobTest) app.setMobTest();
+        if (!mobSheetDir.empty()) app.setMobSheet(mobSheetDir);
         if (farmTest) app.setFarmTest();
         if (shopTest) app.setShopTest();
     if (swimTest) app.setSwimTest();

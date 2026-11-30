@@ -176,3 +176,57 @@ void BoxMesh::appendAll(std::vector<float>& out, const std::vector<Box>& boxes, 
     out.reserve(out.size() + boxes.size() * 36 * FLOATS_PER_VERTEX);
     for (const Box& box : boxes) append(out, box, frame);
 }
+
+glm::vec3 BoxMesh::place(const Frame& frame, const glm::vec3& at)
+{
+    const float bodyRadians = glm::radians(frame.bodyYaw);
+    const glm::vec3 forward(std::cos(bodyRadians), 0.0f, std::sin(bodyRadians));
+    const glm::vec3 right(-forward.z, 0.0f, forward.x);
+    const glm::vec3 up(0.0f, 1.0f, 0.0f);
+    glm::vec3 local = at;
+    if (frame.modelYaw != 0.0f) local = rotateY(local, frame.modelYaw);
+    if (frame.bodyPitch != 0.0f) local = rotateX(local - frame.bodyPivot, frame.bodyPitch) + frame.bodyPivot + frame.bodyShift;
+    if (frame.deathRoll != 0.0f) local = rotateZ(local, frame.deathRoll);
+    local *= frame.scale / 16.0f;
+    return frame.feet + right * local.x + up * local.y + forward * local.z;
+}
+
+void BoxMesh::appendQuad(std::vector<float>& out, const Frame& frame, const glm::vec3 local[4], const float u[4],
+                         const float v[4], const glm::vec3& localNormal)
+{
+    const float bodyRadians = glm::radians(frame.bodyYaw);
+    const glm::vec3 forward(std::cos(bodyRadians), 0.0f, std::sin(bodyRadians));
+    const glm::vec3 right(-forward.z, 0.0f, forward.x);
+    const glm::vec3 up(0.0f, 1.0f, 0.0f);
+
+    glm::vec3 normal = localNormal;
+    if (frame.modelYaw != 0.0f) normal = rotateY(normal, frame.modelYaw);
+    if (frame.bodyPitch != 0.0f) normal = rotateX(normal, frame.bodyPitch);
+    if (frame.deathRoll != 0.0f) normal = rotateZ(normal, frame.deathRoll);
+    const glm::vec3 worldNormal = right * normal.x + up * normal.y + forward * normal.z;
+    const float shade = shadeFor(worldNormal);
+
+    glm::vec3 corners[4];
+    for (int k = 0; k < 4; ++k) corners[k] = place(frame, local[k]);
+
+    const glm::vec3 across = glm::cross(corners[1] - corners[0], corners[2] - corners[0]) +
+                             glm::cross(corners[2] - corners[0], corners[3] - corners[0]);
+    const bool flip = glm::dot(across, worldNormal) < 0.0f;
+    const int forwardOrder[6] = { 0, 1, 2, 0, 2, 3 };
+    const int backOrder[6] = { 0, 2, 1, 0, 3, 2 };
+    const int* order = flip ? backOrder : forwardOrder;
+    for (int i = 0; i < 6; ++i)
+    {
+        const int k = order[i];
+        out.push_back(corners[k].x);
+        out.push_back(corners[k].y);
+        out.push_back(corners[k].z);
+        out.push_back(u[k]);
+        out.push_back(v[k]);
+        out.push_back(shade);
+        out.push_back(frame.sky);
+        out.push_back(frame.blockLight);
+        out.push_back(FACE_NO_NORMAL_MAP + (frame.hurt ? FACE_HURT : 0.0f));
+    }
+}
+

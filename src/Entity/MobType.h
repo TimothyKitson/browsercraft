@@ -1,4 +1,5 @@
 #pragma once
+#include "MobRig.h"
 #include "Audio/AudioEngine.h"
 #include "Game/Items.h"
 #include "World/Dimension.h"
@@ -411,6 +412,9 @@ struct MobType
     uint32_t eyeColour = 0xFF202020;
 
     std::vector<MobBox> model;
+
+    MobRig rig;
+    float rigScale = 1.0f;
 };
 
 // What a monster cage sends out. A block here is an id and nothing

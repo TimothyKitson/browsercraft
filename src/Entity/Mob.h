@@ -301,7 +301,18 @@ public:
     bool blindedPlayer() const { return m_blindedPlayer; }
     float zombifyTime() const { return m_zombifyTime; }
     void addZombifyTime(float seconds) { m_zombifyTime = seconds > 0.0f ? m_zombifyTime + seconds : 0.0f; }
-    // 0 standing, 1 at walking pace; drives how far the legs swing.
+    float limbPos() const { return m_limbPos; }
+    float limbSpeed() const { return m_limbSpeed; }
+    float headYaw() const { return m_headYaw; }
+    float headPitch() const { return m_headPitch; }
+    float headTurn() const;
+    // Dev aid: drops the mob into one of the poses the model sheet
+    // photographs. Nothing in the game calls it.
+    void poseForSheet(int pose, float clock);
+    float renderScale() const;
+    float swingProgress() const { return m_swingAge < 0.3f ? m_swingAge / 0.3f : 0.0f; }
+    float eatTicks() const { return m_eatTime * 20.0f; }
+    bool attackingNow() const { return hostileNow() && m_lastRange < 12.0f && alive(); }
     float gaitAmount() const { return m_gaitAmount; }
     // Radians around the walk cycle.
     float gait() const { return m_gait; }
@@ -709,6 +720,21 @@ private:
     float m_stepDistance = 0.0f;
     float m_gait = 0.0f;
     float m_gaitAmount = 0.0f;
+    float m_limbPos = 0.0f;
+    float m_limbSpeed = 0.0f;
+    float m_headYaw = 0.0f;
+    float m_headPitch = 0.0f;
+    float m_lookTicks = 0.0f;
+    int m_lookTimer = 0;
+    int m_lookMode = 0;
+    float m_lookYaw = 0.0f;
+    int m_headStill = 0;
+    float m_lastHeadYaw = 0.0f;
+    bool m_headReady = false;
+    float m_swingAge = 10.0f;
+    float m_eatTime = 0.0f;
+    void stepLimbs(const glm::vec3& moved, float deltaTime);
+    void stepLook(float deltaTime, const glm::vec3& playerPosition);
     glm::vec3 m_home{ 0.0f };
     float m_homeRadius = 0.0f;
     int m_profession = -1;

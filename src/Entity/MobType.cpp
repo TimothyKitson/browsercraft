@@ -3,6 +3,7 @@
 #include "Game/Items.h"
 #include <algorithm>
 #include <cmath>
+#include <string>
 
 namespace
 {
@@ -99,6 +100,151 @@ namespace
                              0.0f, turn, -droop));
         out.push_back(turned(mirrored(mc(part, 18, 0, 16, 2, 2, -1, -1, -1, 4, 15, z)),
                              0.0f, -turn, droop));
+    }
+
+
+    Part partForBone(const std::string& name)
+    {
+        auto has = [&](const char* word) { return name.find(word) != std::string::npos; };
+        if (name == "lid") return Part::Lid;
+        if (name == "cube") return Part::Shell;
+        if (has("wing")) return has("left") ? Part::WingLeft : Part::WingRight;
+        if (has("head") || has("jaw") || has("nose") || has("ear") || has("beak") || has("wattle") || has("horn") ||
+            has("mouth") || has("eye") || has("snout") || has("antenna") || has("hat") || has("tongue") || has("skull"))
+            return Part::Head;
+        if (name == "right_front_leg" || name == "right_arm") return Part::LegFrontRight;
+        if (name == "left_front_leg" || name == "left_arm") return Part::LegFrontLeft;
+        if (name == "right_hind_leg" || name == "right_leg") return Part::LegBackRight;
+        if (name == "left_hind_leg" || name == "left_leg") return Part::LegBackLeft;
+        return Part::Body;
+    }
+
+    void useRig(MobType& t, const char* layer, const char* overlay = nullptr, float scale = 1.0f)
+    {
+        MobRig rig;
+        if (!rig.add(layer, 0)) return;
+        if (overlay) rig.add(overlay, 1);
+        t.rig = rig;
+        t.rigScale = scale;
+        t.sheetWidth = rig.textureWidth[0];
+        t.sheetHeight = rig.textureHeight[0];
+        t.model.clear();
+        RigPose pose(t.rig);
+        pose.finish();
+        for (size_t i = 0; i < t.rig.bones.size(); ++i)
+        {
+            const RigBone& bone = t.rig.bones[i];
+            const glm::mat4 m = pose.matrix(static_cast<int>(i));
+            for (const RigCuboid& c : bone.cuboids)
+            {
+                MobBox box;
+                box.part = partForBone(bone.name);
+                box.size = glm::ivec3(static_cast<int>(std::lround(c.size.x)), static_cast<int>(std::lround(c.size.y)),
+                                      static_cast<int>(std::lround(c.size.z)));
+                const glm::vec3 centre = glm::vec3(m * glm::vec4(c.from + c.size * 0.5f, 1.0f));
+                const glm::vec3 engine(-centre.x, 24.0f - centre.y, -centre.z);
+                box.origin = glm::ivec3(glm::round(engine - glm::vec3(box.size) * 0.5f));
+                box.pivot = engine;
+                box.u = static_cast<int>(c.u);
+                box.v = static_cast<int>(c.v);
+                box.mirror = c.mirror;
+                box.inflate = c.grow.x;
+                box.layer = bone.layer;
+                t.model.push_back(box);
+            }
+        }
+    }
+
+    void attachRigs(std::vector<MobType>& table)
+    {
+        struct Use { MobId id; const char* layer; const char* overlay; float scale; };
+        static const Use USES[] = {
+            { MobId::Sheep, "SHEEP", "SHEEP_FUR", 1.0f },
+            { MobId::Pig, "PIG", nullptr, 1.0f },
+            { MobId::Cow, "COW", nullptr, 1.0f },
+            { MobId::Mooshroom, "MOOSHROOM", nullptr, 1.0f },
+            { MobId::Chicken, "CHICKEN", nullptr, 1.0f },
+            { MobId::Zombie, "ZOMBIE", nullptr, 1.0f },
+            { MobId::Husk, "HUSK", nullptr, 1.0625f },
+            { MobId::Drowned, "DROWNED", "DROWNED_OUTER", 1.0f },
+            { MobId::Giant, "GIANT", nullptr, 6.0f },
+            { MobId::Skeleton, "SKELETON", nullptr, 1.0f },
+            { MobId::Stray, "STRAY", "STRAY_OUTER", 1.0f },
+            { MobId::Bogged, "BOGGED", "BOGGED_OUTER", 1.0f },
+            { MobId::WitherSkeleton, "WITHER_SKELETON", nullptr, 1.2f },
+            { MobId::Creeper, "CREEPER", nullptr, 1.0f },
+            { MobId::Spider, "SPIDER", nullptr, 1.0f },
+            { MobId::CaveSpider, "CAVE_SPIDER", nullptr, 0.7f },
+            { MobId::Enderman, "ENDERMAN", nullptr, 1.0f },
+            { MobId::ZombiePigman, "ZOMBIFIED_PIGLIN", nullptr, 1.0f },
+            { MobId::Piglin, "PIGLIN", nullptr, 1.0f },
+            { MobId::PiglinBrute, "PIGLIN_BRUTE", nullptr, 1.0f },
+            { MobId::Villager, "VILLAGER", nullptr, 0.9375f },
+            { MobId::WanderingTrader, "WANDERING_TRADER", nullptr, 0.9375f },
+            { MobId::ZombieVillager, "ZOMBIE_VILLAGER", nullptr, 1.0f },
+            { MobId::Witch, "WITCH", nullptr, 0.9375f },
+            { MobId::Pillager, "PILLAGER", nullptr, 0.9375f },
+            { MobId::Vindicator, "VINDICATOR", nullptr, 0.9375f },
+            { MobId::Evoker, "EVOKER", nullptr, 0.9375f },
+            { MobId::Illusioner, "ILLUSIONER", nullptr, 0.9375f },
+            { MobId::Wolf, "WOLF", nullptr, 1.0f },
+            { MobId::Cat, "CAT", nullptr, 0.8f },
+            { MobId::Ocelot, "OCELOT", nullptr, 1.0f },
+            { MobId::Horse, "HORSE", nullptr, 1.1f },
+            { MobId::Donkey, "DONKEY", nullptr, 0.87f },
+            { MobId::Mule, "MULE", nullptr, 0.92f },
+            { MobId::SkeletonHorse, "SKELETON_HORSE", nullptr, 1.0f },
+            { MobId::ZombieHorse, "ZOMBIE_HORSE", nullptr, 1.0f },
+            { MobId::IronGolem, "IRON_GOLEM", nullptr, 1.0f },
+            { MobId::SnowGolem, "SNOW_GOLEM", nullptr, 1.0f },
+            { MobId::Blaze, "BLAZE", nullptr, 1.0f },
+            { MobId::MagmaCube, "MAGMA_CUBE", nullptr, 2.0f },
+            { MobId::Slime, "SLIME", "SLIME_OUTER", 2.0f },
+            { MobId::SlimeSmall, "SLIME", "SLIME_OUTER", 2.0f },
+            { MobId::Breeze, "BREEZE", nullptr, 1.0f },
+            { MobId::Guardian, "GUARDIAN", nullptr, 1.0f },
+            { MobId::ElderGuardian, "ELDER_GUARDIAN", nullptr, 2.35f },
+            { MobId::Warden, "WARDEN", nullptr, 1.0f },
+            { MobId::Shulker, "SHULKER", nullptr, 1.0f },
+            { MobId::Squid, "SQUID", nullptr, 1.0f },
+            { MobId::GlowSquid, "GLOW_SQUID", nullptr, 1.0f },
+            { MobId::Ghast, "GHAST", nullptr, 4.5f },
+            { MobId::Frog, "FROG", nullptr, 1.0f },
+            { MobId::Ravager, "RAVAGER", nullptr, 1.0f },
+            { MobId::Bat, "BAT", nullptr, 1.0f },
+            { MobId::Silverfish, "SILVERFISH", nullptr, 1.0f },
+            { MobId::Endermite, "ENDERMITE", nullptr, 1.0f },
+            { MobId::Hoglin, "HOGLIN", nullptr, 1.0f },
+            { MobId::Zoglin, "ZOGLIN", nullptr, 1.0f },
+            { MobId::Strider, "STRIDER", nullptr, 1.0f },
+            { MobId::Cod, "COD", nullptr, 1.0f },
+            { MobId::Salmon, "SALMON", nullptr, 1.0f },
+            { MobId::Pufferfish, "PUFFERFISH_BIG", nullptr, 1.0f },
+            { MobId::Dolphin, "DOLPHIN", nullptr, 1.0f },
+            { MobId::Turtle, "TURTLE", nullptr, 1.0f },
+            { MobId::Axolotl, "AXOLOTL", nullptr, 1.0f },
+            { MobId::TropicalFish, "TROPICAL_FISH_SMALL", nullptr, 1.0f },
+            { MobId::TropicalFishLarge, "TROPICAL_FISH_LARGE", nullptr, 1.0f },
+            { MobId::Tadpole, "TADPOLE", nullptr, 1.0f },
+            { MobId::Rabbit, "RABBIT", nullptr, 1.0f },
+            { MobId::Fox, "FOX", nullptr, 1.0f },
+            { MobId::Goat, "GOAT", nullptr, 1.0f },
+            { MobId::Panda, "PANDA", nullptr, 1.0f },
+            { MobId::Bee, "BEE", nullptr, 1.0f },
+            { MobId::Llama, "LLAMA", nullptr, 1.0f },
+            { MobId::TraderLlama, "TRADER_LLAMA", nullptr, 1.0f },
+            { MobId::PolarBear, "POLAR_BEAR", nullptr, 1.2f },
+            { MobId::Camel, "CAMEL", nullptr, 1.0f },
+            { MobId::Parrot, "PARROT", nullptr, 1.0f },
+            { MobId::Allay, "ALLAY", nullptr, 1.0f },
+            { MobId::Sniffer, "SNIFFER", nullptr, 1.0f },
+            { MobId::Armadillo, "ARMADILLO", nullptr, 1.0f },
+            { MobId::Phantom, "PHANTOM", nullptr, 1.0f },
+            { MobId::Vex, "VEX", nullptr, 1.0f },
+            { MobId::Wither, "WITHER", nullptr, 2.0f },
+        };
+        for (const Use& use : USES)
+            useRig(table[static_cast<size_t>(use.id)], use.layer, use.overlay, use.scale);
     }
 
     std::vector<MobType> buildTable()
@@ -3916,6 +4062,7 @@ namespace
         for (const Sheet& sheet : SHEETS)
             if (!*table[static_cast<size_t>(sheet.id)].packSheet) table[static_cast<size_t>(sheet.id)].packSheet = sheet.path;
 
+        attachRigs(table);
         return table;
     }
 }
@@ -4187,6 +4334,11 @@ MobId mobInBucket(StackId bucket)
 
 void modelBounds(const MobType& type, float& bottom, float& top)
 {
+    if (!type.rig.empty())
+    {
+        RigMesh::bounds(type.rig, bottom, top);
+        return;
+    }
     float low = 0.0f, high = 0.0f;
     bool any = false;
 

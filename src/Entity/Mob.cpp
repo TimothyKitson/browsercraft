@@ -519,8 +519,9 @@ void Mob::follow(const glm::vec3& at, float yaw, float deltaTime)
     const float travelled = far > 8.0f ? 0.0f : glm::length(glm::vec3(delta.x, 0.0f, delta.z));
     const float speed = deltaTime > 0.0001f ? travelled / deltaTime : 0.0f;
     m_velocity = deltaTime > 0.0001f && far <= 8.0f ? delta / deltaTime : glm::vec3(0.0f);
-    m_gait += travelled * PlayerAnimation::PHASE_PER_BLOCK;
-    m_gaitAmount = PlayerAnimation::approach(m_gaitAmount, std::clamp(speed / std::max(0.5f, currentSpeed()), 0.0f, 1.0f), 10.0f, deltaTime);
+    (void)speed;
+    stepLimbs(far > 8.0f ? glm::vec3(0.0f) : delta, deltaTime);
+    stepLook(deltaTime, m_position + glm::vec3(std::cos(glm::radians(m_yaw)), 0.0f, std::sin(glm::radians(m_yaw))) * 4.0f);
 }
 
 float Mob::deathTilt() const
@@ -974,6 +975,14 @@ void Mob::update(float deltaTime, const World& world, const glm::vec3& playerPos
         }
     }
 
+    if (m_eatTime > 0.0f) m_eatTime = std::max(0.0f, m_eatTime - deltaTime);
+    if (m_type == MobId::Sheep && alive() && !sheared() && m_eatTime <= 0.0f && !m_moving &&
+        random01() < deltaTime * 20.0f / (baby() ? 50.0f : 1000.0f))
+    {
+        const BlockId under = world.getBlock(static_cast<int>(std::floor(m_position.x)), static_cast<int>(std::floor(m_position.y - 0.1f)),
+                                             static_cast<int>(std::floor(m_position.z)));
+        if (under == Blocks::Grass) m_eatTime = 2.0f;
+    }
     if (m_type == MobId::Sheep && alive() && sheared())
     {
         m_grazeTimer -= deltaTime;
@@ -987,6 +996,7 @@ void Mob::update(float deltaTime, const World& world, const glm::vec3& playerPos
             {
                 setWool(woolColour(), false);
                 m_grazed = true;
+                m_eatTime = 2.0f;
             }
         }
     }
@@ -1330,10 +1340,9 @@ void Mob::update(float deltaTime, const World& world, const glm::vec3& playerPos
     const float travelled = glm::length(glm::vec3(delta.x, 0.0f, delta.z));
     const float speed = deltaTime > 0.0001f ? travelled / deltaTime : 0.0f;
 
-    m_gait += travelled * PlayerAnimation::PHASE_PER_BLOCK;
-    m_gaitAmount = PlayerAnimation::approach(
-        m_gaitAmount, std::clamp(speed / std::max(0.5f, currentSpeed()), 0.0f, 1.0f),
-        10.0f, deltaTime);
+    (void)speed;
+    stepLimbs(delta, deltaTime);
+    stepLook(deltaTime, playerPosition);
 
     if (m_onGround && !t.inanimate)
     {
@@ -1417,6 +1426,7 @@ void Mob::update(float deltaTime, const World& world, const glm::vec3& playerPos
             }
             m_strikes.push_back(strike);
             m_attackTimer = t.attackInterval;
+            m_swingAge = 0.0f;
             const float swing = 0.9f + random01() * 0.2f;
             switch (m_type)
             {
@@ -2122,3 +2132,188 @@ void Mob::dress(int difficulty)
 
 void Mob::setNoticeScale(float scale) { g_noticeScale = std::clamp(scale, 0.05f, 1.0f); }
 float Mob::noticeScale() { return g_noticeScale; }
+
+float Mob::renderScale() const
+{
+    const MobType& t = type();
+    if (t.rig.empty()) return scale();
+    float s = (baby() ? BABY_SCALE : 1.0f) * t.rigScale;
+    if (m_type == MobId::Slime || m_type == MobId::SlimeSmall || m_type == MobId::MagmaCube) s *= m_sizeScale * 0.999f;
+    return s;
+}
+
+float Mob::headTurn() const
+{
+    return PlayerAnimation::wrapDegrees(m_headYaw - m_yaw);
+}
+
+void Mob::stepLimbs(const glm::vec3& moved, float deltaTime)
+{
+    if (deltaTime <= 0.0f) return;
+    const bool flutter = m_type == MobId::Bee || m_type == MobId::Parrot || m_type == MobId::Allay;
+    const float travelled = flutter ? glm::length(moved) : glm::length(glm::vec2(moved.x, moved.z));
+    const float ticks = deltaTime * 20.0f;
+    const float perTick = travelled / ticks;
+    const float target = std::min(perTick * 4.0f, 1.0f);
+    const float keep = std::pow(0.6f, ticks);
+    m_limbSpeed = target + (m_limbSpeed - target) * keep;
+    if (!alive()) m_limbSpeed = 0.0f;
+    m_limbPos += m_limbSpeed * ticks;
+    m_gait = m_limbPos * 0.6662f;
+    m_gaitAmount = m_limbSpeed;
+}
+
+void Mob::stepLook(float deltaTime, const glm::vec3& playerPosition)
+{
+    auto changeAngle = [](float from, float to, float max) {
+        const float d = std::clamp(PlayerAnimation::wrapDegrees(to - from), -max, max);
+        return from + d;
+    };
+    m_swingAge += deltaTime;
+    if (!m_headReady)
+    {
+        m_headYaw = m_yaw;
+        m_lastHeadYaw = m_yaw;
+        m_headReady = true;
+    }
+    const MobType& t = type();
+    const bool moving = m_limbSpeed > 0.05f || glm::length(glm::vec2(m_velocity.x, m_velocity.z)) > 0.05f;
+    const glm::vec3 eye = m_position + glm::vec3(0.0f, height() * 0.85f, 0.0f);
+    const glm::vec3 playerEye = playerPosition + glm::vec3(0.0f, 1.62f, 0.0f);
+    const float range = t.spawnClass == SpawnClass::Hostile ? 8.0f : 6.0f;
+    const bool chasing = hostileNow() && glm::length(playerEye - eye) < 16.0f;
+
+    m_lookTicks += deltaTime * 20.0f;
+    int steps = 0;
+    while (m_lookTicks >= 1.0f && steps < 4)
+    {
+        m_lookTicks -= 1.0f;
+        ++steps;
+        if (!alive() || t.stationary) continue;
+        const float apart = glm::length(playerEye - eye);
+        if (chasing)
+        {
+            m_lookMode = 1;
+            m_lookTimer = 2;
+        }
+        else if (m_lookTimer <= 0)
+        {
+            m_lookMode = 0;
+            if (apart < range && random01() < 0.02f)
+            {
+                m_lookMode = 1;
+                m_lookTimer = 40 + static_cast<int>(random01() * 40.0f);
+            }
+            else if (!moving && random01() < 0.02f)
+            {
+                m_lookMode = 2;
+                m_lookYaw = random01() * 360.0f;
+                m_lookTimer = 20 + static_cast<int>(random01() * 20.0f);
+            }
+        }
+        if (m_lookMode == 1 && apart > range && !chasing) m_lookTimer = 0;
+        if (m_lookMode == 2 && moving) m_lookTimer = 0;
+
+        if (m_lookTimer > 0)
+        {
+            --m_lookTimer;
+            float targetYaw = m_lookYaw;
+            float targetPitch = 0.0f;
+            if (m_lookMode == 1)
+            {
+                const glm::vec3 to = playerEye - eye;
+                targetYaw = glm::degrees(std::atan2(to.z, to.x));
+                targetPitch = -glm::degrees(std::atan2(to.y, glm::length(glm::vec2(to.x, to.z))));
+            }
+            m_headYaw = changeAngle(m_headYaw, targetYaw, 10.0f);
+            m_headPitch = std::clamp(targetPitch, -40.0f, 40.0f);
+        }
+        else
+        {
+            m_headYaw = changeAngle(m_headYaw, m_yaw, 10.0f);
+            m_headPitch = 0.0f;
+        }
+
+        const float maxTurn = 75.0f;
+        if (moving)
+        {
+            m_headYaw = m_yaw + std::clamp(PlayerAnimation::wrapDegrees(m_headYaw - m_yaw), -maxTurn, maxTurn);
+            m_lastHeadYaw = m_headYaw;
+            m_headStill = 0;
+        }
+        else if (std::abs(PlayerAnimation::wrapDegrees(m_headYaw - m_lastHeadYaw)) > 15.0f)
+        {
+            m_headStill = 0;
+            m_lastHeadYaw = m_headYaw;
+            const float off = PlayerAnimation::wrapDegrees(m_headYaw - m_yaw);
+            if (std::abs(off) > maxTurn)
+            {
+                m_yaw = PlayerAnimation::wrapDegrees(m_headYaw - std::clamp(off, -maxTurn, maxTurn));
+                m_goalYaw = m_yaw;
+            }
+        }
+        else if (++m_headStill > 10)
+        {
+            const float allowed = std::max(1.0f - static_cast<float>(m_headStill - 10) / 10.0f, 0.0f) * maxTurn;
+            const float off = PlayerAnimation::wrapDegrees(m_headYaw - m_yaw);
+            if (std::abs(off) > allowed)
+            {
+                m_yaw = PlayerAnimation::wrapDegrees(m_headYaw - std::clamp(off, -allowed, allowed));
+                m_goalYaw = m_yaw;
+            }
+        }
+    }
+    if (m_lookTicks > 4.0f) m_lookTicks = 0.0f;
+}
+
+void Mob::poseForSheet(int pose, float clock)
+{
+    m_age = clock;
+    m_limbPos = 0.0f;
+    m_limbSpeed = 0.0f;
+    m_headYaw = m_yaw;
+    m_headPitch = 0.0f;
+    m_headReady = true;
+    m_swingAge = 10.0f;
+    m_eatTime = 0.0f;
+    m_sitting = false;
+    m_peek = 0.0f;
+
+    switch (pose)
+    {
+        case 1:   // a stride, one leg forward
+            m_limbSpeed = 1.0f;
+            m_limbPos = 0.0f;
+            break;
+        case 2:   // the other half of the same stride
+            m_limbSpeed = 1.0f;
+            m_limbPos = PlayerAnimation::PI / 0.6662f;
+            break;
+        case 3:   // looking hard to one side and up
+            m_headYaw = PlayerAnimation::wrapDegrees(m_yaw + 60.0f);
+            m_headPitch = -25.0f;
+            break;
+        case 4:   // whatever this one does that nothing else does
+            switch (m_type)
+            {
+                case MobId::Sheep: m_eatTime = 1.0f; break;
+                case MobId::Wolf:
+                case MobId::Cat:
+                case MobId::Ocelot:
+                case MobId::Fox: m_sitting = true; break;
+                case MobId::Shulker: m_peek = 1.0f; break;
+                case MobId::Armadillo: m_rolled = true; break;
+                case MobId::Bat: m_roosting = true; break;
+                case MobId::Parrot: m_dancing = true; break;
+                case MobId::Creeper: m_lit = true; m_fuseTimer = 0.4f; break;
+                default:
+                    m_limbSpeed = 1.0f;
+                    m_limbPos = PlayerAnimation::PI * 0.5f / 0.6662f;
+                    m_swingAge = 0.12f;
+                    break;
+            }
+            break;
+        default: break;
+    }
+}
+

@@ -3573,6 +3573,7 @@ bool Application::frame()
         }
     }
 
+    if (!m_mobSheetDir.empty()) tickMobSheet();
     if (!m_cinematicPath.empty()) tickCinematic();
     render();
 
@@ -31265,6 +31266,7 @@ void Application::renderSleep()
 #include "PackScreen.inl"
 #include "Tutorial.inl"
 #include "Spectator.inl"
+#include "MobSheet.inl"
 #include "Cinematic.inl"
 #include "Commands.inl"
 #include "AccessibilityScreen.inl"

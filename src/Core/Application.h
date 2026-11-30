@@ -229,6 +229,7 @@ public:
     void setStartupMode(GameMode mode) { m_startupMode = mode; m_startImmediately = true; }
     // Dev aid: open on a particular screen so menus can be screenshotted.
     void setStartupScreen(const std::string& screen) { m_startupScreen = screen; }
+    void setMobSheet(const std::string& dir) { m_mobSheetDir = dir; m_startImmediately = true; m_freezeMobs = true; }
     void setCinematic(const std::string& path) { m_cinematicPath = path; m_startImmediately = true; }
     void setCinematicExport(const std::string& dir) { m_cineExportDir = dir; }
     struct CineKey
@@ -964,6 +965,13 @@ private:
         bool trackDragon = false;
     };
     enum class CinePhase { Travel, Load, Settle, Shoot };
+    std::string m_mobSheetDir;
+    bool m_mobSheetReady = false;
+    int m_mobSheetIndex = 0;
+    int m_mobSheetPose = 0;
+    int m_mobSheetShot = 0;
+    int m_mobSheetSettle = 0;
+    glm::ivec3 m_mobSheetOrigin{ 0 };
     std::string m_cinematicPath;
     CineShot m_cineShot;
     CinePhase m_cinePhase = CinePhase::Travel;
@@ -999,6 +1007,7 @@ private:
     bool cineLoaded(const glm::vec3& around, int radius) const;
     bool cineStage(int shot);
     bool cineLocate(int shot);
+    void tickMobSheet();
     void tickCinematic();
     void captureCinematicFrame();
     void finishCinematic();

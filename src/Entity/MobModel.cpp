@@ -4,6 +4,8 @@
 #include "BoxMesh.h"
 #include "EntityManager.h"
 #include "Mob.h"
+#include "MobAnimation.h"
+#include "MobRig.h"
 #include "PlayerAnimation.h"
 #include "Core/GLFunctions.h"
 #include "Renderer/Shader.h"
@@ -121,7 +123,8 @@ void MobModel::build(const MobSkin& skin, const Mob& mob, float sky, float block
     // figure rather than re-posing each leg keeps every texture patch
     // the size the sheet says it is, which is the same reason a lamb is
     // scaled rather than rebuilt.
-    if (mob.sitting()) frame.feet.y -= (mob.typeId() == MobId::Parrot ? 1.9f / 16.0f : SIT_DROP) * mob.scale();
+    const bool rigged = !type.rig.empty();
+    if (mob.sitting() && !rigged) frame.feet.y -= (mob.typeId() == MobId::Parrot ? 1.9f / 16.0f : SIT_DROP) * mob.scale();
     if (mob.typeId() == MobId::Parrot && mob.dancing())
     {
         const float beat = mob.age() * 20.0f;
@@ -133,6 +136,27 @@ void MobModel::build(const MobSkin& skin, const Mob& mob, float sky, float block
     frame.deathRoll = mob.deathTilt() * glm::radians(spiderLike ? 180.0f : 90.0f);
     if (mob.typeId() == MobId::Parrot && mob.dancing() && mob.alive()) frame.deathRoll = std::sin(mob.age() * 20.0f) * 0.2f;
     frame.hurt = mob.hurtFlash() > 0.0f || !mob.alive();
+
+    if (rigged)
+    {
+        frame.scale = mob.renderScale();
+        RigPose pose(type.rig);
+        MobAnimation::pose(mob, pose);
+        pose.finish();
+        m_vertices.clear();
+        const int slot = layer > 0 ? 1 : 0;
+        RigMesh::append(m_vertices, pose, layer, frame, extraInflate, type.rig.textureWidth[slot], type.rig.textureHeight[slot]);
+        if (mob.customName() == "Dinnerbone" || mob.customName() == "Grumm")
+        {
+            const glm::vec3 centre = frame.feet + glm::vec3(0.0f, mob.height() * 0.5f, 0.0f);
+            for (size_t i = 0; i + 9 <= m_vertices.size(); i += 9)
+            {
+                m_vertices[i + 1] = 2.0f * centre.y - m_vertices[i + 1];
+                m_vertices[i + 2] = 2.0f * centre.z - m_vertices[i + 2];
+            }
+        }
+        return;
+    }
 
     const float phase = mob.gait();
     const float amount = mob.roosting() ? 0.0f : mob.gaitAmount();
@@ -396,6 +420,7 @@ void MobModel::renderExtras(MobId id, const MobSkin& skin, const World& world, c
         MobId id;
         const char* path;
         float inflate;
+        int layer = 0;
     };
     static const Extra EXTRAS[] = {
         { MobId::Enderman, "assets/textures/entity/enderman/enderman_eyes.png", 0.0f },
@@ -415,9 +440,11 @@ void MobModel::renderExtras(MobId id, const MobSkin& skin, const World& world, c
         { MobId::Wither, "assets/textures/entity/wither/wither_armor.png", 0.5f },
         { MobId::Ghast, "assets/textures/entity/ghast/ghast_shooting.png", 0.0f },
         { MobId::Breeze, "assets/textures/entity/breeze/breeze_eyes.png", 0.0f },
-        { MobId::Drowned, "assets/textures/entity/zombie/drowned_outer_layer.png", 0.25f },
-        { MobId::Stray, "assets/textures/entity/skeleton/stray_overlay.png", 0.25f },
-        { MobId::Bogged, "assets/textures/entity/skeleton/bogged_overlay.png", 0.25f },
+        { MobId::Drowned, "assets/textures/entity/zombie/drowned_outer_layer.png", 0.25f, 1 },
+        { MobId::Stray, "assets/textures/entity/skeleton/stray_overlay.png", 0.25f, 1 },
+        { MobId::Bogged, "assets/textures/entity/skeleton/bogged_overlay.png", 0.25f, 1 },
+        { MobId::Slime, "assets/textures/entity/slime/slime.png", 0.0f, 1 },
+        { MobId::SlimeSmall, "assets/textures/entity/slime/slime.png", 0.0f, 1 },
         { MobId::Vex, "assets/textures/entity/illager/vex_charging.png", 0.0f },
         { MobId::Strider, "assets/textures/entity/strider/strider_cold.png", 0.0f },
         { MobId::Creeper, "assets/textures/entity/creeper/creeper_armor.png", 0.5f },
@@ -529,7 +556,9 @@ void MobModel::renderExtras(MobId id, const MobSkin& skin, const World& world, c
                 sky = 0.0f;
                 blockLight = std::max(blockLight, glow);
             }
-            build(skin, mob, sky, blockLight, 0, extra.inflate);
+            const bool rigLayer = extra.layer == 1 && mob.type().rig.hasLayer[1];
+            if (extra.layer == 1 && !rigLayer && !mob.type().rig.empty() && extra.inflate == 0.0f) continue;
+            build(skin, mob, sky, blockLight, rigLayer ? 1 : 0, rigLayer ? 0.0f : extra.inflate);
             batch.insert(batch.end(), m_vertices.begin(), m_vertices.end());
         }
         if (batch.empty()) continue;

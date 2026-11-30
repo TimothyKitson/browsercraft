@@ -77,4 +77,8 @@ namespace BoxMesh
 
     // Appends a whole figure.
     void appendAll(std::vector<float>& out, const std::vector<Box>& boxes, const Frame& frame);
+
+    glm::vec3 place(const Frame& frame, const glm::vec3& local);
+    void appendQuad(std::vector<float>& out, const Frame& frame, const glm::vec3 local[4], const float u[4],
+                    const float v[4], const glm::vec3& localNormal);
 }
