@@ -83,13 +83,20 @@ if(EMSCRIPTEN)
         # in a browser was gone the moment the tab closed.
         -sEXPORTED_RUNTIME_METHODS=FS,IDBFS,addRunDependency,removeRunDependency
         -O2
-        --preload-file "${WEB_ASSET_DIR}@assets"
         --shell-file "${CMAKE_SOURCE_DIR}/web/shell.html"
     )
+    option(WEB_SINGLE_FILE "Build the page as one self-contained index.html" OFF)
+    if(WEB_SINGLE_FILE)
+        target_link_options(VoxelEngine PRIVATE --embed-file "${WEB_ASSET_DIR}@assets" -sSINGLE_FILE=1)
+    else()
+        target_link_options(VoxelEngine PRIVATE --preload-file "${WEB_ASSET_DIR}@assets")
+    endif()
     # Rebuild the page whenever the shell changes.
     set_property(TARGET VoxelEngine APPEND PROPERTY LINK_DEPENDS "${CMAKE_SOURCE_DIR}/web/shell.html")
-    add_custom_command(TARGET VoxelEngine POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -DDIR=$<TARGET_FILE_DIR:VoxelEngine> -P "${CMAKE_SOURCE_DIR}/web/stamp.cmake")
+    if(NOT WEB_SINGLE_FILE)
+        add_custom_command(TARGET VoxelEngine POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -DDIR=$<TARGET_FILE_DIR:VoxelEngine> -P "${CMAKE_SOURCE_DIR}/web/stamp.cmake")
+    endif()
 else()
     target_link_libraries(VoxelEngine PRIVATE SDL2::SDL2 SDL2::SDL2main)
 

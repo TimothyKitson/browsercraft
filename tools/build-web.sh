@@ -7,6 +7,12 @@
 #
 #   tools/build-web.sh
 #   tools/build-web.sh --emsdk ~/emsdk --serve
+#   tools/build-web.sh --all-textures --mob-textures --single-file
+#
+# --single-file bakes everything into one build-web/index.html that opens
+# straight from disk, no server. --all-textures stages the whole of
+# assets/textures (entities, GUI, items, player skins) rather than only
+# the blocks. Both are for a private copy: the textures are Mojang's.
 #
 # The web build deliberately ships a lower-resolution texture set: every
 # texture is baked into the page download, so a 256x pack would mean tens
@@ -16,6 +22,8 @@ set -euo pipefail
 EMSDK="${EMSDK:-$HOME/emsdk}"
 TEXTURE_DIR=""
 MOB_TEXTURES=0
+ALL_TEXTURES=0
+SINGLE_FILE=OFF
 SERVE=0
 PORT=8080
 
@@ -24,6 +32,8 @@ while [ $# -gt 0 ]; do
         --emsdk)        EMSDK="$2"; shift 2 ;;
         --textures)     TEXTURE_DIR="$2"; shift 2 ;;
         --mob-textures) MOB_TEXTURES=1; shift ;;
+        --all-textures) ALL_TEXTURES=1; shift ;;
+        --single-file)  SINGLE_FILE=ON; shift ;;
         --serve)        SERVE=1; shift ;;
         --port)         PORT="$2"; shift 2 ;;
         *) echo "unknown option: $1" >&2; exit 1 ;;
@@ -46,7 +56,11 @@ rm -rf "$stage"
 mkdir -p "$stage"
 cp -r "$root/assets/shaders" "$stage/shaders"
 
-if [ -z "$TEXTURE_DIR" ]; then
+if [ "$ALL_TEXTURES" = "1" ] && [ -d "$root/assets/textures" ]; then
+    cp -r "$root/assets/textures" "$stage/textures"
+    rm -rf "$stage/textures/block32"
+    echo "Staging all of assets/textures ($(du -sh --apparent-size "$stage/textures" | cut -f1))"
+elif [ -z "$TEXTURE_DIR" ]; then
     if   [ -d "$root/assets/textures/block32" ]; then TEXTURE_DIR="$root/assets/textures/block32"
     elif [ -d "$root/assets/textures/block" ];   then TEXTURE_DIR="$root/assets/textures/block"
     fi
@@ -106,6 +120,7 @@ command -v ninja >/dev/null 2>&1 && generator=(-G Ninja)
 
 emcmake cmake -S . -B build-web "${generator[@]}" \
     -DCMAKE_BUILD_TYPE=Release \
+    -DWEB_SINGLE_FILE="$SINGLE_FILE" \
     -DWEB_ASSET_DIR="$stage"
 cmake --build build-web -j "$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)"
 

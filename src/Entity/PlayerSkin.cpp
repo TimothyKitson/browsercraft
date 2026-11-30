@@ -1,4 +1,5 @@
 #include "PlayerSkin.h"
+#include <string>
 #include "Core/GLFunctions.h"
 #include "World/Noise.h"   // hashCoords / hashToFloat
 #include <stb_image.h>
@@ -137,6 +138,17 @@ const char* PlayerSkin::variantName(int variant)
 {
     if (variant == CUSTOM_VARIANT) return "CUSTOM";
     if (variant < 0 || variant >= PALETTE_COUNT) return "?";
+    if (variantAvailable(Style::Classic, variant) || variantAvailable(Style::Slim, variant))
+    {
+        static std::string names[PALETTE_COUNT];
+        std::string& name = names[variant];
+        if (name.empty())
+        {
+            name = PALETTES[variant].file;
+            if (!name.empty()) name[0] = static_cast<char>(name[0] - 'a' + 'A');
+        }
+        return name.c_str();
+    }
     return PALETTES[variant].name;
 }
 
